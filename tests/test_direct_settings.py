@@ -21,7 +21,7 @@ class Inverter(socketserver.ThreadingTCPServer):
 
     def __init__(self, mode="ok"):
         self.mode, self.writes = mode, []
-        self.registers = {0x2100: 0, 0x2115: 0, 0x211B: 20}
+        self.registers = {0x2100: 0, 0x2115: 0, 0x211B: 20, 0x212C: 60, 0x212D: 40}
         super().__init__(("127.0.0.1", 0), Handler)
 
 
@@ -35,6 +35,8 @@ class Handler(socketserver.BaseRequestHandler):
             if function == 3:
                 words = [inverter.registers.get(address + i, 0) for i in range(value)]
                 body = struct.pack(f">BB{value}H", 3, value * 2, *words)
+                if inverter.mode == "no smart load" and address == 0x212C:
+                    body = b"\x83\x02"
                 if inverter.mode == "silent":
                     return
             else:
@@ -91,10 +93,21 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.write("inverter_power", 1)
 
+    def test_smart_load_switches_on_above_where_it_switches_off(self):
+        self.assertEqual(self.write("smart_load_off", 55)["smart_load_off"], 55)
+        for key, raw in (("smart_load_off", 60), ("smart_load_on", 40)):
+            with self.subTest(key), self.assertRaisesRegex(ValueError, "higher battery level"):
+                self.write(key, raw)
+            self.assertEqual(self.inverter.writes, [])
+
+    def test_an_inverter_without_smart_load_keeps_the_other_settings(self):
+        self.assertEqual(self.write("discharge_stop", 35, "no smart load")["discharge_stop"], 35)
+        self.assertNotIn("smart_load_on", settings.read_settings(*self.inverter.server_address, 1, 1, 0))
+
     def test_only_the_reviewed_registers_are_listed(self):
         self.assertEqual(
             sorted(s.address for s in settings.SETTINGS.values()),
-            [*range(0x2100, 0x2106), *range(0x2115, 0x211C)],
+            [*range(0x2100, 0x2106), *range(0x2115, 0x211C), 0x212C, 0x212D],
         )
 
 

@@ -1,28 +1,6 @@
 {
   "config": {
     "step": {
-      "user": {
-        "data": {
-          "source": "Data source"
-        },
-        "title": "Solar Touch Setup",
-        "description": "Choose where Home Assistant should read inverter data."
-      },
-      "select_inverter": {
-        "title": "Select Your Inverter",
-        "description": "Multiple inverters found. Please select which one to monitor.\n\nNote: The ID shown (e.g., ABCDE123456789) matches the serial number printed on your inverter device.",
-        "data": {
-          "inverter": "Inverter"
-        }
-      },
-      "cloud": {
-        "data": {
-          "password": "Password",
-          "username": "Username (Member ID)"
-        },
-        "title": "CloudInverter.net Login",
-        "description": "Enter your CloudInverter.net login credentials."
-      },
       "direct": {
         "data": {
           "host": "Inverter LAN IP",
@@ -39,10 +17,6 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to CloudInverter.net. Please check your internet connection and try again.",
-      "invalid_auth": "Invalid username or password. Please check your credentials and try again.",
-      "no_inverters": "No inverters found in your account. Please add an inverter to your CloudInverter.net account first.",
-      "unknown": "An unexpected error occurred. Please check the logs and try again.",
       "invalid_direct_host": "Enter the inverter's LAN IP address, a valid port, and a Modbus unit ID from 0 to 255.",
       "cannot_read_direct": "Could not read the inverter over Modbus/TCP. Check its IP, port, unit ID, LAN access, and PV9000 compatibility."
     },
@@ -60,7 +34,7 @@
           "unit_id": "Modbus unit ID",
           "allow_settings": "Allow changing inverter settings"
         },
-        "description": "Change the inverter LAN IP, Modbus/TCP port, unit ID, or collection interval for direct mode. Cloud mode changes the API refresh interval. Allowing settings adds controls for work mode, schedule, grid charging and battery limits; a change can take about two minutes.",
+        "description": "Change the inverter's IP, port, unit ID or how often it is read (60 seconds is a good value). Allowing settings adds controls for work mode, schedule, grid charging, battery limits and Smart Load. A change is sent about 3 seconds after your last press; during the inverter's cloud upload it waits up to 2 minutes.",
         "title": "Connection and refresh settings"
       }
     },

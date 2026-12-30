@@ -7,7 +7,8 @@ import time
 
 from .modbus import ModbusClient, ModbusError
 
-SETTINGS_BLOCK = (0x2100, 34)
+# Two requests: an inverter without Smart Load may refuse the second.
+SETTINGS_BLOCKS = ((0x2100, 34), (0x212C, 2))
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,8 +21,8 @@ class Setting:
     maximum: int = 1
     options: tuple[str, ...] = ()
 
-    def check(self, raw: int) -> int:
-        """Return a raw register value that is safe to send, or raise ValueError."""
+    def check(self, raw: int) -> None:
+        """Raise ValueError unless this raw register value is safe to send."""
         if isinstance(raw, bool) or not isinstance(raw, int):
             raise ValueError(f"{self.name}: a whole number is needed")
         if self.kind == "time":
@@ -32,7 +33,6 @@ class Setting:
             valid = self.minimum <= raw <= self.maximum
         if not valid:
             raise ValueError(f"{self.name}: {raw} is outside the allowed range")
-        return raw
 
 
 # Addresses and units are the ones profile.read_device_and_safe_settings documents.
@@ -55,6 +55,9 @@ SETTINGS = {
         Setting("charge_stop", "Battery charging stops at", 0x2119, "percent", 10, 100),
         Setting("discharge_power", "Battery discharging max power", 0x211A, "watts", 0, 12000),
         Setting("discharge_stop", "Battery discharging stops at", 0x211B, "percent", 10, 100),
+        # Only one other project lists these two; compare them with the SolarTouch app before a first change.
+        Setting("smart_load_on", "Smart Load switches on at", 0x212C, "percent", 10, 100),
+        Setting("smart_load_off", "Smart Load switches off at", 0x212D, "percent", 10, 100),
     )
 }
 
@@ -63,19 +66,29 @@ class SettingError(Exception):
     """The inverter did not take a setting."""
 
 
-def _read(client: ModbusClient, unit_id: int) -> dict[str, int]:
-    start, count = SETTINGS_BLOCK
-    result = client.read_holding_registers(start, count, unit_id)
-    if not result.ok or not result.registers:
-        return {}
-    return {key: result.registers[s.address - start] for key, s in SETTINGS.items()}
+def check_change(key: str, raw: int, current: dict[str, int]) -> None:
+    """Raise ValueError when this change is not allowed next to the other settings."""
+    SETTINGS[key].check(raw)
+    after = {**current, key: raw}
+    if key in ("smart_load_on", "smart_load_off") and after.get("smart_load_on", 101) <= after.get("smart_load_off", 0):
+        raise ValueError("Smart Load must switch on at a higher battery level than it switches off")
 
 
-def read_settings(host: str, port: int, unit_id: int, timeout: float = 4) -> dict[str, int]:
+def _read(client: ModbusClient, unit_id: int, interval: float) -> dict[str, int]:
+    words: dict[int, int] = {}
+    for index, (start, count) in enumerate(SETTINGS_BLOCKS):
+        if index:
+            time.sleep(interval)
+        result = client.read_holding_registers(start, count, unit_id)
+        words.update(enumerate(result.registers or [], start))
+    return {key: words[s.address] for key, s in SETTINGS.items() if s.address in words}
+
+
+def read_settings(host: str, port: int, unit_id: int, timeout: float = 4, interval: float = 1.0) -> dict[str, int]:
     """Read every setting, or nothing when the inverter does not answer."""
     try:
         with ModbusClient(host, port=port, timeout=timeout) as client:
-            return _read(client, unit_id)
+            return _read(client, unit_id, interval)
     except (OSError, ModbusError):
         return {}
 
@@ -85,19 +98,20 @@ def write_setting(
 ) -> dict[str, int]:
     """Change one listed setting and return what the inverter holds afterwards."""
     setting = SETTINGS[key]
-    raw = setting.check(raw)
+    setting.check(raw)
     with ModbusClient(host, port=port, timeout=timeout) as client:
-        before = _read(client, unit_id)
-        if not before:
+        before = _read(client, unit_id, interval)
+        if key not in before:
             raise SettingError(f"{setting.name}: the inverter did not answer, nothing was changed")
+        check_change(key, raw, before)
         if before[key] == raw:
             return before
         time.sleep(interval)
         problem = client.write_register(setting.address, raw, unit_id)
     # A fresh connection: a lost answer says nothing about whether the change was taken.
     time.sleep(interval)
-    after = read_settings(host, port, unit_id, timeout)
-    if not after:
+    after = read_settings(host, port, unit_id, timeout, interval)
+    if key not in after:
         raise SettingError(f"{setting.name}: sent, but the inverter did not confirm it; check it before trying again")
     if after[key] != raw:
         raise SettingError(f"{setting.name}: the inverter kept its old value ({problem or 'no reason given'})")

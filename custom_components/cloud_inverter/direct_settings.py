@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_ALLOW_SETTINGS, CONF_SOURCE, SOURCE_DIRECT
+from .const import CONF_ALLOW_SETTINGS
 from .direct_coordinator import DirectSolarMaxCoordinator
 from .direct_profile.settings import SETTINGS, Setting
 from .direct_sensor import direct_device_info
@@ -14,7 +14,7 @@ from .direct_sensor import direct_device_info
 
 def add_settings(entry: ConfigEntry, add_entities, entity, *kinds: str) -> None:
     """Create the settings of these kinds, only when the user allowed changes."""
-    if entry.data.get(CONF_SOURCE) == SOURCE_DIRECT and entry.options.get(CONF_ALLOW_SETTINGS):
+    if entry.options.get(CONF_ALLOW_SETTINGS):
         add_entities(entity(entry.runtime_data, entry, s) for s in SETTINGS.values() if s.kind in kinds)
 
 
@@ -31,11 +31,17 @@ class SettingEntity(CoordinatorEntity[DirectSolarMaxCoordinator]):
 
     @property
     def raw(self) -> int | None:
-        return self.coordinator.data.get("settings", {}).get(self.setting.key)
+        """The value on its way to the inverter if there is one, else what the inverter holds."""
+        return self.coordinator.shown_settings.get(self.setting.key)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        key = self.setting.key
+        return {"waiting": key in self.coordinator.pending, "problem": self.coordinator.problems.get(key)}
 
     @property
     def available(self) -> bool:
         return super().available and self.raw is not None
 
     async def write(self, raw: int) -> None:
-        await self.coordinator.async_write_setting(self.setting.key, raw)
+        self.coordinator.request_setting(self.setting.key, raw)

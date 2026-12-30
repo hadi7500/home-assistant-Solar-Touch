@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 (30 December 2026)
+
+First version of this fork, based on 1.5.15.
+
+- PV3 voltage, current and power.
+- Inverter settings: work mode, schedule, grid charging, battery limits and Smart Load. Off by default, sent once after the last press, read back after every change.
+- Removed the CloudInverter.net source and its dependencies.
+
 ## v1.5.15 — Solar Touch — 2026-10-11
 
 - Shortened generated device labels from **Solar Touch 1**, **Solar Touch 2**, and so on to **ST 1**, **ST 2**, making multi-inverter Energy legends easier to scan.

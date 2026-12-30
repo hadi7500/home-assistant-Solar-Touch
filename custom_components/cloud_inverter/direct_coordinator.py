@@ -7,6 +7,7 @@ from datetime import timedelta
 import logging
 import time
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -18,10 +19,11 @@ from .const import (
 )
 from .direct_profile.ha import seconds_until_safe_window, snapshot_payload
 from .direct_profile.profile import read_profile_snapshot
-from .direct_profile.settings import SettingError, read_settings, write_setting
+from .direct_profile.settings import check_change, read_settings, write_setting
 from .health import TelemetryHealth
 
 _LOGGER = logging.getLogger(__name__)
+SETTLE_SECONDS = 3
 
 
 class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
@@ -37,12 +39,17 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
             CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_DIRECT_SCAN_INTERVAL)
         ))
         self.allow_settings = bool(entry.options.get(CONF_ALLOW_SETTINGS))
+        self.pending: dict[str, int] = {}  # Changes on their way to the inverter.
+        self.problems: dict[str, str] = {}  # Why the last change of a setting failed.
+        self._last_request = 0.0
+        self._sender: asyncio.Task | None = None
         self._metadata_cache: dict = {}
         self._capture_lock = asyncio.Lock()
         self.health = TelemetryHealth()
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_direct",
             update_interval=timedelta(seconds=max(10, interval)),
         )
@@ -78,16 +85,51 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
             _LOGGER.debug("Waiting %.0f seconds for the cloud quiet window", delay)
             await asyncio.sleep(delay)
 
-    async def async_write_setting(self, key: str, raw: int) -> None:
-        """Change one setting in the same queue as the readings, then show what the inverter holds."""
+    @property
+    def shown_settings(self) -> dict[str, int]:
+        return {**(self.data or {}).get("settings", {}), **self.pending}
+
+    def request_setting(self, key: str, raw: int) -> None:
+        """Queue a change. A newer value for the same setting replaces the one still waiting."""
         if not self.allow_settings:
             raise HomeAssistantError("Changing inverter settings is turned off")
-        async with self._capture_lock:
-            await self._wait_for_safe_window()
-            try:
-                settings = await self.hass.async_add_executor_job(
-                    write_setting, self.host, self.port, self.unit_id, key, raw
-                )
-            except (OSError, ValueError, SettingError) as exc:
-                raise HomeAssistantError(str(exc)) from exc
-        self.async_set_updated_data({**self.data, "settings": settings})
+        try:
+            check_change(key, raw, self.shown_settings)
+        except ValueError as exc:
+            raise HomeAssistantError(str(exc)) from exc
+        self.pending[key] = raw
+        self.problems.pop(key, None)
+        self._last_request = time.monotonic()
+        self.async_update_listeners()
+        if self._sender is None or self._sender.done():
+            self._sender = self.config_entry.async_create_background_task(
+                self.hass, self._send_pending(), f"{DOMAIN}_settings"
+            )
+
+    async def _send_pending(self) -> None:
+        """Once nothing was pressed for a moment, send each setting's last value and read it back."""
+        while self.pending:
+            await asyncio.sleep(max(0, self._last_request + SETTLE_SECONDS - time.monotonic()))
+            async with self._capture_lock:
+                await self._wait_for_safe_window()
+                if time.monotonic() - self._last_request < SETTLE_SECONDS:
+                    continue  # Still being changed.
+                key, raw = next(iter(self.pending.items()))
+                problem = settings = None
+                try:
+                    settings = await self.hass.async_add_executor_job(
+                        write_setting, self.host, self.port, self.unit_id, key, raw
+                    )
+                except Exception as exc:  # noqa: BLE001 - whatever went wrong, stop showing the value as waiting
+                    problem = str(exc)
+                    _LOGGER.warning("Inverter setting not changed: %s", problem)
+            if self.pending.get(key) == raw:
+                del self.pending[key]
+                if problem:
+                    self.problems[key] = problem
+                    persistent_notification.async_create(
+                        self.hass, problem, "Inverter setting not changed", f"{DOMAIN}_{key}"
+                    )
+            if settings:
+                self.data = {**self.data, "settings": settings}
+            self.async_update_listeners()
