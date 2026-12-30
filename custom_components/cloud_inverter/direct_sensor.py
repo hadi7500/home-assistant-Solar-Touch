@@ -155,6 +155,21 @@ async def async_setup_entry(
     async_add_entities(SolarMaxSensor(coordinator, entry, description) for description in SENSORS)
 
 
+def direct_device_info(coordinator: DirectSolarMaxCoordinator, entry: ConfigEntry) -> DeviceInfo:
+    model = coordinator.data.get("model") or "PV9000"
+    # Keep the v1.3.0 device identity stable across option changes.
+    unit_id = int(entry.data.get(CONF_UNIT_ID, DEFAULT_DIRECT_UNIT_ID))
+    identity = direct_unique_id(
+        entry.data[CONF_HOST], entry.data[CONF_PORT], unit_id
+    )
+    return DeviceInfo(
+        identifiers={(DOMAIN, identity)},
+        name=entry.data.get(CONF_DEVICE_LABEL, "ST 1"),
+        manufacturer="SolarMax / Senergy",
+        model=model,
+    )
+
+
 class SolarMaxSensor(CoordinatorEntity[DirectSolarMaxCoordinator], SensorEntity):
     """A sensor backed by Home Assistant's direct Modbus capture."""
 
@@ -203,15 +218,4 @@ class SolarMaxSensor(CoordinatorEntity[DirectSolarMaxCoordinator], SensorEntity)
 
     @property
     def device_info(self) -> DeviceInfo:
-        model = self.coordinator.data.get("model") or "PV9000"
-        # Keep the v1.3.0 device identity stable across option changes.
-        unit_id = int(self.entry.data.get(CONF_UNIT_ID, DEFAULT_DIRECT_UNIT_ID))
-        identity = direct_unique_id(
-            self.entry.data[CONF_HOST], self.entry.data[CONF_PORT], unit_id
-        )
-        return DeviceInfo(
-            identifiers={(DOMAIN, identity)},
-            name=self.entry.data.get(CONF_DEVICE_LABEL, "ST 1"),
-            manufacturer="SolarMax / Senergy",
-            model=model,
-        )
+        return direct_device_info(self.coordinator, self.entry)

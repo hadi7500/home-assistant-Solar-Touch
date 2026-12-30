@@ -57,9 +57,10 @@
           "scan_interval": "Refresh interval (seconds)",
           "host": "Inverter LAN IP",
           "port": "Inverter Modbus/TCP port",
-          "unit_id": "Modbus unit ID"
+          "unit_id": "Modbus unit ID",
+          "allow_settings": "Allow changing inverter settings"
         },
-        "description": "Change the inverter LAN IP, Modbus/TCP port, unit ID, or collection interval for direct mode. Cloud mode changes the API refresh interval.",
+        "description": "Change the inverter LAN IP, Modbus/TCP port, unit ID, or collection interval for direct mode. Cloud mode changes the API refresh interval. Allowing settings adds controls for work mode, schedule, grid charging and battery limits; a change can take about two minutes.",
         "title": "Connection and refresh settings"
       }
     },

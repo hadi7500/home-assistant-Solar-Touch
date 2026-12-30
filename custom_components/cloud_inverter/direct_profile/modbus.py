@@ -170,6 +170,28 @@ class ModbusClient:
 
         return result
 
+    def write_register(self, address: int, value: int, unit_id: int = 1) -> str | None:
+        """Write one register with FC06. Returns the problem, or None when accepted.
+
+        Only settings.write_setting may call this: it holds the list of what may change.
+        """
+        if self._socket is None:
+            raise ModbusError("writes need an open connection")
+        transaction = self._next_transaction()
+        pdu = struct.pack(">BHH", 6, address, value)
+        try:
+            self._socket.sendall(struct.pack(">HHHB", transaction, 0, len(pdu) + 1, unit_id) + pdu)
+            header = self._receive_exact(self._socket, 7)
+            rx_transaction, protocol, length, rx_unit = struct.unpack(">HHHB", header)
+            if (rx_transaction, protocol, rx_unit) != (transaction, 0, unit_id) or not 2 <= length <= 254:
+                raise ModbusProtocolError("invalid FC06 response header")
+            body = self._receive_exact(self._socket, length - 1)
+        except (OSError, ModbusError) as exc:
+            return f"{type(exc).__name__}: {exc}"
+        if body == pdu:
+            return None
+        return EXCEPTIONS.get(body[1], "unknown_exception") if body[0] == 0x86 and len(body) == 2 else "unexpected answer"
+
     def read_device_identification(self, unit_id: int = 1) -> dict[str, Any]:
         """Issue only FC43/MEI 0x0E basic device identification.
 

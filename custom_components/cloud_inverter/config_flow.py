@@ -30,6 +30,7 @@ from .const import (
     CONF_UNIT_ID,
     CONF_SCAN_INTERVAL,
     CONF_DEVICE_LABEL,
+    CONF_ALLOW_SETTINGS,
     DEFAULT_DIRECT_PORT,
     DEFAULT_DIRECT_UNIT_ID,
     DEFAULT_DIRECT_SCAN_INTERVAL,
@@ -375,7 +376,10 @@ class CloudInverterOptionsFlow(config_entries.OptionsFlowWithReload):
                     except (OSError, ConnectionError, TimeoutError):
                         errors["base"] = "cannot_read_direct"
                     else:
-                        options.update({CONF_HOST: host, CONF_PORT: port, CONF_UNIT_ID: unit_id})
+                        options.update({
+                            CONF_HOST: host, CONF_PORT: port, CONF_UNIT_ID: unit_id,
+                            CONF_ALLOW_SETTINGS: user_input[CONF_ALLOW_SETTINGS],
+                        })
             if not errors:
                 return self.async_create_entry(data=options)
 
@@ -397,6 +401,10 @@ class CloudInverterOptionsFlow(config_entries.OptionsFlowWithReload):
                     CONF_UNIT_ID, self.config_entry.data.get(CONF_UNIT_ID, DEFAULT_DIRECT_UNIT_ID)
                 )
             ))] = vol.All(vol.Coerce(int), vol.Range(min=0, max=255))
+        if direct:
+            fields[vol.Required(CONF_ALLOW_SETTINGS, default=(user_input or {}).get(
+                CONF_ALLOW_SETTINGS, self.config_entry.options.get(CONF_ALLOW_SETTINGS, False)
+            ))] = bool
         fields[vol.Required(CONF_SCAN_INTERVAL, default=(user_input or {}).get(CONF_SCAN_INTERVAL, current))] = vol.All(
             vol.Coerce(int), vol.Range(min=10 if direct else MIN_CLOUD_SCAN_INTERVAL, max=900)
         )
