@@ -22,7 +22,7 @@ Reading every 60 seconds works well; much faster can interrupt the inverter's ow
 Turn on **Allow changing inverter settings** in the integration's options (the gear).
 
 - A change is sent about 3 seconds after your last press, so stepping through values sends only the last one.
-- Nothing is sent around each 5-minute mark, when the inverter uploads to its cloud. A change can wait up to 2 minutes.
+- Nothing is sent around each 5-minute mark, when the inverter uploads to its cloud. A change can wait up to 1 minute 40 seconds.
 - Every change is read back. If the inverter refuses, the old value returns and you get a notification.
 - Each setting has two attributes: `waiting`, and `problem` (why the last change failed).
 - Only the registers listed in `direct_profile/settings.py` can be written. Inverter on/off, battery type and grid protection are not among them.

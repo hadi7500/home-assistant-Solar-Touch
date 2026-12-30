@@ -3,14 +3,15 @@
 _CLOUD_CYCLE_SECONDS = 300
 _QUIET_WINDOW_SECONDS = 45
 _CAPTURE_BUDGET_SECONDS = 30
+CHANGE_BUDGET_SECONDS = 10  # Changing one setting takes about 5 seconds.
 
 
-def seconds_until_safe_window(now: float) -> float:
-    """Avoid starting a capture close to the vendor's five-minute upload window."""
+def seconds_until_safe_window(now: float, budget: float = _CAPTURE_BUDGET_SECONDS) -> float:
+    """Avoid starting something that takes `budget` seconds close to the vendor's five-minute upload window."""
     phase = now % _CLOUD_CYCLE_SECONDS
     if phase < _QUIET_WINDOW_SECONDS:
         return _QUIET_WINDOW_SECONDS - phase + 1
-    latest_start = _CLOUD_CYCLE_SECONDS - _QUIET_WINDOW_SECONDS - _CAPTURE_BUDGET_SECONDS
+    latest_start = _CLOUD_CYCLE_SECONDS - _QUIET_WINDOW_SECONDS - budget
     if phase >= latest_start:
         return _CLOUD_CYCLE_SECONDS - phase + _QUIET_WINDOW_SECONDS + 1
     return 0

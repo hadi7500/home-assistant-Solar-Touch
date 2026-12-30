@@ -83,6 +83,10 @@ class DirectProfileTests(unittest.TestCase):
         self.assertEqual(ha_helpers.seconds_until_safe_window(10), 36)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100), 0)
         self.assertEqual(ha_helpers.seconds_until_safe_window(240), 106)
+        change = ha_helpers.CHANGE_BUDGET_SECONDS
+        self.assertEqual(ha_helpers.seconds_until_safe_window(244, change), 0)
+        self.assertEqual(ha_helpers.seconds_until_safe_window(245, change), 101)
+        self.assertEqual(ha_helpers.seconds_until_safe_window(10, change), 36)
 
     def test_direct_payload_requires_real_telemetry(self):
         with self.assertRaises(ValueError):

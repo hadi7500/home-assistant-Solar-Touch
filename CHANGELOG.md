@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1 (30 December 2026)
+
+- A changed setting waits at most 1 minute 40 seconds for the inverter's cloud upload, 20 seconds less. The 45 seconds kept free on each side of the upload are the same.
+- A reading that is waiting for the upload to pass no longer holds up a change.
+
 ## 2.0.0 (30 December 2026)
 
 First version of this fork, based on 1.5.15.

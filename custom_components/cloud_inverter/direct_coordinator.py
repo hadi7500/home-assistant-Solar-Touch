@@ -17,7 +17,7 @@ from .const import (
     CONF_ALLOW_SETTINGS, CONF_HOST, CONF_PORT, CONF_UNIT_ID, CONF_SCAN_INTERVAL,
     DEFAULT_DIRECT_UNIT_ID, DEFAULT_DIRECT_SCAN_INTERVAL, DOMAIN,
 )
-from .direct_profile.ha import seconds_until_safe_window, snapshot_payload
+from .direct_profile.ha import CHANGE_BUDGET_SECONDS, seconds_until_safe_window, snapshot_payload
 from .direct_profile.profile import read_profile_snapshot
 from .direct_profile.settings import check_change, read_settings, write_setting
 from .health import TelemetryHealth
@@ -55,6 +55,7 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
         )
 
     async def _async_update_data(self) -> dict:
+        await self._wait_for_safe_window()  # Before taking the lock, so a change can still go out first.
         async with self._capture_lock:
             await self._wait_for_safe_window()
             try:
@@ -79,8 +80,8 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
             except (OSError, ValueError, RuntimeError) as exc:
                 raise UpdateFailed(f"SolarMax direct read failed: {exc}") from exc
 
-    async def _wait_for_safe_window(self) -> None:
-        delay = seconds_until_safe_window(time.time())
+    async def _wait_for_safe_window(self, *budget: float) -> None:
+        delay = seconds_until_safe_window(time.time(), *budget)
         if delay:
             _LOGGER.debug("Waiting %.0f seconds for the cloud quiet window", delay)
             await asyncio.sleep(delay)
@@ -111,7 +112,7 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
         while self.pending:
             await asyncio.sleep(max(0, self._last_request + SETTLE_SECONDS - time.monotonic()))
             async with self._capture_lock:
-                await self._wait_for_safe_window()
+                await self._wait_for_safe_window(CHANGE_BUDGET_SECONDS)
                 if time.monotonic() - self._last_request < SETTLE_SECONDS:
                     continue  # Still being changed.
                 key, raw = next(iter(self.pending.items()))
