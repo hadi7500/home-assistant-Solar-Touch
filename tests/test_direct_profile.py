@@ -70,6 +70,15 @@ class DirectProfileTests(unittest.TestCase):
         self.assertFalse(snapshot["complete"])
         self.assertIn("pv_power", snapshot["sensors"])
 
+    def test_third_string_is_decoded_only_when_the_inverter_has_one(self):
+        registers = {0x1018: 3554, 0x1019: 862, 0x101A: 0, 0x101B: 30034}
+        three = profile.decode_register_map(registers, mppt_count=3)
+        self.assertEqual(
+            [three[f"pv3_{q}"]["value"] for q in ("voltage", "current", "power")],
+            [355.4, 8.62, 3003.4],
+        )
+        self.assertNotIn("pv3_power", profile.decode_register_map(registers, mppt_count=2))
+
     def test_cloud_quiet_window_delays_boundary_captures(self):
         self.assertEqual(ha_helpers.seconds_until_safe_window(10), 36)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100), 0)
