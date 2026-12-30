@@ -83,6 +83,10 @@ class DirectProfileTests(unittest.TestCase):
         self.assertEqual(ha_helpers.seconds_until_safe_window(10), 36)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100), 0)
         self.assertEqual(ha_helpers.seconds_until_safe_window(240), 106)
+        self.assertEqual(ha_helpers.seconds_until_safe_window(5, quiet=10), 6)
+        self.assertEqual(ha_helpers.seconds_until_safe_window(100, quiet=10), 0)
+        for phase in (0, 150, 299):
+            self.assertEqual(ha_helpers.seconds_until_safe_window(phase, quiet=0), 0)
         change = ha_helpers.CHANGE_BUDGET_SECONDS
         self.assertEqual(ha_helpers.seconds_until_safe_window(244, change), 0)
         self.assertEqual(ha_helpers.seconds_until_safe_window(245, change), 101)

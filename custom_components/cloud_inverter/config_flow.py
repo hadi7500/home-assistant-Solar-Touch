@@ -21,7 +21,7 @@ from .const import (
     CONF_UNIT_ID,
     CONF_SCAN_INTERVAL,
     CONF_DEVICE_LABEL,
-    CONF_ALLOW_SETTINGS,
+    CONF_UPLOAD_PAUSE, DEFAULT_UPLOAD_PAUSE, CONF_ALLOW_SETTINGS,
     DEFAULT_DIRECT_PORT,
     DEFAULT_DIRECT_UNIT_ID,
     DEFAULT_DIRECT_SCAN_INTERVAL,
@@ -144,11 +144,12 @@ class CloudInverterOptionsFlow(config_entries.OptionsFlowWithReload):
                     CONF_HOST: host, CONF_PORT: port, CONF_UNIT_ID: unit_id,
                     CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                     CONF_ALLOW_SETTINGS: user_input[CONF_ALLOW_SETTINGS],
+                    CONF_UPLOAD_PAUSE: int(user_input[CONF_UPLOAD_PAUSE]),
                 })
 
         now = {
             CONF_UNIT_ID: DEFAULT_DIRECT_UNIT_ID, CONF_SCAN_INTERVAL: DEFAULT_DIRECT_SCAN_INTERVAL,
-            CONF_ALLOW_SETTINGS: False,
+            CONF_ALLOW_SETTINGS: False, CONF_UPLOAD_PAUSE: DEFAULT_UPLOAD_PAUSE,
             **self.config_entry.data, **self.config_entry.options, **(user_input or {}),
         }
         return self.async_show_form(
@@ -162,6 +163,8 @@ class CloudInverterOptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Required(CONF_ALLOW_SETTINGS, default=now[CONF_ALLOW_SETTINGS]): bool,
                 vol.Required(CONF_SCAN_INTERVAL, default=now[CONF_SCAN_INTERVAL]):
                     vol.All(vol.Coerce(int), vol.Range(min=10, max=900)),
+                vol.Required(CONF_UPLOAD_PAUSE, default=now[CONF_UPLOAD_PAUSE]):
+                    vol.All(vol.Coerce(int), vol.Range(min=0, max=90)),
             }),
             errors=errors,
         )

@@ -153,6 +153,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator: DirectSolarMaxCoordinator = entry.runtime_data
     async_add_entities(SolarMaxSensor(coordinator, entry, description) for description in SENSORS)
+    async_add_entities([ReadingTimeSensor(coordinator, entry)])
 
 
 def direct_device_info(coordinator: DirectSolarMaxCoordinator, entry: ConfigEntry) -> DeviceInfo:
@@ -219,3 +220,30 @@ class SolarMaxSensor(CoordinatorEntity[DirectSolarMaxCoordinator], SensorEntity)
     @property
     def device_info(self) -> DeviceInfo:
         return direct_device_info(self.coordinator, self.entry)
+
+
+class ReadingTimeSensor(CoordinatorEntity[DirectSolarMaxCoordinator], SensorEntity):
+    """How long the last reading took and whether it failed; stays available when readings fail."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Reading time"
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: DirectSolarMaxCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_reading_time"
+        self._attr_device_info = direct_device_info(coordinator, entry)
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self):
+        return self.coordinator.last_reading.get("took")
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {k: v for k, v in self.coordinator.last_reading.items() if k != "took"}

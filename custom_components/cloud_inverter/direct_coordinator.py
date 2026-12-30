@@ -12,10 +12,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_ALLOW_SETTINGS, CONF_HOST, CONF_PORT, CONF_UNIT_ID, CONF_SCAN_INTERVAL,
-    DEFAULT_DIRECT_UNIT_ID, DEFAULT_DIRECT_SCAN_INTERVAL, DOMAIN,
+    CONF_ALLOW_SETTINGS, CONF_HOST, CONF_PORT, CONF_UNIT_ID, CONF_SCAN_INTERVAL, CONF_UPLOAD_PAUSE,
+    DEFAULT_UPLOAD_PAUSE, DEFAULT_DIRECT_UNIT_ID, DEFAULT_DIRECT_SCAN_INTERVAL, DOMAIN,
 )
 from .direct_profile.ha import CHANGE_BUDGET_SECONDS, seconds_until_safe_window, snapshot_payload
 from .direct_profile.profile import read_profile_snapshot
@@ -24,6 +25,7 @@ from .health import TelemetryHealth
 
 _LOGGER = logging.getLogger(__name__)
 SETTLE_SECONDS = 3
+KEEP_SECONDS = 180  # A failed reading keeps the last values this long.
 
 
 class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
@@ -39,6 +41,9 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
             CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_DIRECT_SCAN_INTERVAL)
         ))
         self.allow_settings = bool(entry.options.get(CONF_ALLOW_SETTINGS))
+        self.upload_pause = int(entry.options.get(CONF_UPLOAD_PAUSE, DEFAULT_UPLOAD_PAUSE))  # Seconds on each side; 0 = no pause.
+        self.last_reading: dict = {}  # When the last reading started, how long it took and how it went.
+        self._good_at: float | None = None
         self.pending: dict[str, int] = {}  # Changes on their way to the inverter.
         self.problems: dict[str, str] = {}  # Why the last change of a setting failed.
         self._last_request = 0.0
@@ -58,6 +63,8 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
         await self._wait_for_safe_window()  # Before taking the lock, so a change can still go out first.
         async with self._capture_lock:
             await self._wait_for_safe_window()
+            started, begun = time.time(), time.monotonic()
+            payload = problem = slowest = None
             try:
                 snapshot = await self.hass.async_add_executor_job(
                     read_profile_snapshot,
@@ -69,19 +76,37 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
                     300.0,
                     self.port,
                 )
+                slowest = max((b["elapsed_ms"] or 0 for b in snapshot["raw_blocks"]), default=None)
                 payload = snapshot_payload(snapshot)
-                self.health.observe(payload["sensors"])
                 if self.allow_settings:
                     await asyncio.sleep(1)
                     payload["settings"] = await self.hass.async_add_executor_job(
                         read_settings, self.host, self.port, self.unit_id
                     )
-                return payload
             except (OSError, ValueError, RuntimeError) as exc:
-                raise UpdateFailed(f"SolarMax direct read failed: {exc}") from exc
+                payload, problem = None, str(exc) or type(exc).__name__
+        old = self.data or {}
+        if payload and any(set(old.get(part, {})) - set(payload.get(part, {})) for part in ("sensors", "settings")):
+            problem = "Some values were missing"
+        self.last_reading = {
+            "started": dt_util.utc_from_timestamp(started).isoformat(),
+            "seconds_into_5_minutes": round(started % 300, 1),
+            "took": round(time.monotonic() - begun, 2),
+            "slowest_answer_ms": slowest,
+            "problem": problem,
+        }
+        if problem and self._good_at is not None and time.monotonic() - self._good_at < KEEP_SECONDS:
+            _LOGGER.debug("Reading failed, keeping the last values: %s", problem)
+            return old
+        if payload is None:
+            self.async_update_listeners()  # So every failed reading is recorded, not only the first.
+            raise UpdateFailed(f"SolarMax direct read failed: {problem}")
+        self._good_at = time.monotonic()
+        self.health.observe(payload["sensors"])
+        return payload
 
-    async def _wait_for_safe_window(self, *budget: float) -> None:
-        delay = seconds_until_safe_window(time.time(), *budget)
+    async def _wait_for_safe_window(self, **budget: float) -> None:
+        delay = seconds_until_safe_window(time.time(), quiet=self.upload_pause, **budget)
         if delay:
             _LOGGER.debug("Waiting %.0f seconds for the cloud quiet window", delay)
             await asyncio.sleep(delay)
@@ -112,7 +137,7 @@ class DirectSolarMaxCoordinator(DataUpdateCoordinator[dict]):
         while self.pending:
             await asyncio.sleep(max(0, self._last_request + SETTLE_SECONDS - time.monotonic()))
             async with self._capture_lock:
-                await self._wait_for_safe_window(CHANGE_BUDGET_SECONDS)
+                await self._wait_for_safe_window(budget=CHANGE_BUDGET_SECONDS)
                 if time.monotonic() - self._last_request < SETTLE_SECONDS:
                     continue  # Still being changed.
                 key, raw = next(iter(self.pending.items()))

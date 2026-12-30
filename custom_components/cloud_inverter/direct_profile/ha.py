@@ -6,14 +6,17 @@ _CAPTURE_BUDGET_SECONDS = 30
 CHANGE_BUDGET_SECONDS = 10  # Changing one setting takes about 5 seconds.
 
 
-def seconds_until_safe_window(now: float, budget: float = _CAPTURE_BUDGET_SECONDS) -> float:
-    """Avoid starting something that takes `budget` seconds close to the vendor's five-minute upload window."""
+def seconds_until_safe_window(
+    now: float, budget: float = _CAPTURE_BUDGET_SECONDS, quiet: float = _QUIET_WINDOW_SECONDS
+) -> float:
+    """Keep `quiet` seconds free on each side of the vendor's five-minute upload, for something that takes `budget`."""
+    if quiet <= 0:
+        return 0
     phase = now % _CLOUD_CYCLE_SECONDS
-    if phase < _QUIET_WINDOW_SECONDS:
-        return _QUIET_WINDOW_SECONDS - phase + 1
-    latest_start = _CLOUD_CYCLE_SECONDS - _QUIET_WINDOW_SECONDS - budget
-    if phase >= latest_start:
-        return _CLOUD_CYCLE_SECONDS - phase + _QUIET_WINDOW_SECONDS + 1
+    if phase < quiet:
+        return quiet - phase + 1
+    if phase >= _CLOUD_CYCLE_SECONDS - quiet - budget:
+        return _CLOUD_CYCLE_SECONDS - phase + quiet + 1
     return 0
 
 

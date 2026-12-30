@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 (30 December 2026)
+
+- A failed or incomplete reading keeps the last values for up to 3 minutes instead of making every sensor unavailable.
+- New option: how many seconds to pause on each side of the cloud upload. 45 as before, 0 for no pause.
+- New diagnostic sensor "Reading time": how long each reading took, when it started and what went wrong.
+
 ## 2.0.1 (30 December 2026)
 
 - A changed setting waits at most 1 minute 40 seconds for the inverter's cloud upload, 20 seconds less. The 45 seconds kept free on each side of the upload are the same.

@@ -32,9 +32,10 @@
           "host": "Inverter LAN IP",
           "port": "Inverter Modbus/TCP port",
           "unit_id": "Modbus unit ID",
-          "allow_settings": "Allow changing inverter settings"
+          "allow_settings": "Allow changing inverter settings",
+          "upload_pause": "Pause on each side of the cloud upload (seconds, 0 = none)"
         },
-        "description": "Change the inverter's IP, port, unit ID or how often it is read (60 seconds is a good value). Allowing settings adds controls for work mode, schedule, grid charging, battery limits and Smart Load. A change is sent about 3 seconds after your last press; during the inverter's cloud upload it waits up to 2 minutes.",
+        "description": "Change the inverter's IP, port, unit ID or how often it is read (60 seconds is a good value). Allowing settings adds controls for work mode, schedule, grid charging, battery limits and Smart Load. A change is sent about 3 seconds after your last press; during the inverter's cloud upload it waits, up to 1 minute 40 seconds with the normal pause of 45. With a shorter pause nothing waits as long, but the inverter may miss some cloud uploads.",
         "title": "Connection and refresh settings"
       }
     },
