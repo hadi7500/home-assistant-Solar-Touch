@@ -82,6 +82,7 @@ class DirectProfileTests(unittest.TestCase):
     def test_cloud_quiet_window_delays_boundary_captures(self):
         self.assertEqual(ha_helpers.seconds_until_safe_window(10), 36)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100), 0)
+        self.assertEqual(ha_helpers.seconds_until_safe_window(239), 0)
         self.assertEqual(ha_helpers.seconds_until_safe_window(240), 106)
         self.assertEqual(ha_helpers.seconds_until_safe_window(5, quiet=10), 6)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100, quiet=10), 0)
@@ -91,6 +92,14 @@ class DirectProfileTests(unittest.TestCase):
         self.assertEqual(ha_helpers.seconds_until_safe_window(244, change), 0)
         self.assertEqual(ha_helpers.seconds_until_safe_window(245, change), 101)
         self.assertEqual(ha_helpers.seconds_until_safe_window(10, change), 36)
+
+    def test_alerts_are_named_and_unknown_codes_stay_visible(self):
+        registers = {0x101E: 0, 0x101F: 1 << 0 | 1 << 15, 0x1020: 1 << 5, 0x2013: 1 << 15}
+        sensors = profile.decode_register_map(registers)
+        self.assertEqual(ha_helpers.active_alerts(sensors), [
+            "Grid over voltage", "AC moving average voltage high", "Data logger lost", "error_4: 0x8000",
+        ])
+        self.assertEqual(ha_helpers.active_alerts(profile.decode_register_map(dict.fromkeys(registers, 0))), [])
 
     def test_direct_payload_requires_real_telemetry(self):
         with self.assertRaises(ValueError):

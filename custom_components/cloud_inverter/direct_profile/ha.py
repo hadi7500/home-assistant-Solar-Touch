@@ -2,7 +2,7 @@
 
 _CLOUD_CYCLE_SECONDS = 300
 _QUIET_WINDOW_SECONDS = 45
-_CAPTURE_BUDGET_SECONDS = 30
+_CAPTURE_BUDGET_SECONDS = 15  # A reading takes about 6 seconds; the longest of 2,200 took 11.
 CHANGE_BUDGET_SECONDS = 10  # Changing one setting takes about 5 seconds.
 
 
@@ -18,6 +18,16 @@ def seconds_until_safe_window(
     if phase >= _CLOUD_CYCLE_SECONDS - quiet - budget:
         return _CLOUD_CYCLE_SECONDS - phase + quiet + 1
     return 0
+
+
+def active_alerts(sensors: dict) -> list[str]:
+    """The warnings and faults the inverter reports right now; a bit without a name shows as its code."""
+    alerts = []
+    for key in ("error_1", "error_2", "error_3", "error_4"):
+        sensor = sensors.get(key, {})
+        raw = sensor.get("value") or 0
+        alerts += sensor.get("active_flags") or ([f"{key}: {raw:#06x}"] if raw else [])
+    return alerts
 
 
 def snapshot_payload(snapshot: dict) -> dict:

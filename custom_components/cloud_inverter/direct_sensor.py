@@ -27,6 +27,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .direct_coordinator import DirectSolarMaxCoordinator
 from .direct_config import direct_unique_id
+from .direct_profile.ha import active_alerts
 from .numeric import combine_total_energy, split_direct_battery_power, split_grid_power
 from .const import (
     CONF_DEVICE_LABEL, CONF_HOST, CONF_PORT, CONF_UNIT_ID, DEFAULT_DIRECT_UNIT_ID,
@@ -135,6 +136,7 @@ SENSORS = (
     measurement("load_current", "Normal Load current", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT),
     energy("load_energy_today", "Normal Load energy today"),
     energy("load_energy_total", "Normal Load energy total"),
+    SolarMaxSensorDescription(key="battery_bms_status", source_key="battery_bms_status", name="BMS status code", entity_category=EntityCategory.DIAGNOSTIC),
     SolarMaxSensorDescription(
         key="last_value_change",
         source_key="last_value_change",
@@ -145,6 +147,8 @@ SENSORS = (
     ),
 )
 
+ALERTS = SolarMaxSensorDescription(key="alerts", source_key="error_1", name="Alerts", entity_category=EntityCategory.DIAGNOSTIC)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -153,7 +157,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator: DirectSolarMaxCoordinator = entry.runtime_data
     async_add_entities(SolarMaxSensor(coordinator, entry, description) for description in SENSORS)
-    async_add_entities([ReadingTimeSensor(coordinator, entry)])
+    async_add_entities([ReadingTimeSensor(coordinator, entry), AlertsSensor(coordinator, entry, ALERTS)])
 
 
 def direct_device_info(coordinator: DirectSolarMaxCoordinator, entry: ConfigEntry) -> DeviceInfo:
@@ -220,6 +224,19 @@ class SolarMaxSensor(CoordinatorEntity[DirectSolarMaxCoordinator], SensorEntity)
     @property
     def device_info(self) -> DeviceInfo:
         return direct_device_info(self.coordinator, self.entry)
+
+
+class AlertsSensor(SolarMaxSensor):
+    """The inverter's own warnings and faults at the last reading, with the raw codes."""
+
+    @property
+    def native_value(self):
+        return ", ".join(active_alerts(self.coordinator.data.get("sensors", {})))[:255] or "No alerts"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        sensors = self.coordinator.data.get("sensors", {})
+        return {key: sensors.get(key, {}).get("value") for key in ("error_1", "error_2", "error_3", "error_4")}
 
 
 class ReadingTimeSensor(CoordinatorEntity[DirectSolarMaxCoordinator], SensorEntity):
