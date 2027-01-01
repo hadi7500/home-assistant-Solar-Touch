@@ -4,7 +4,6 @@
 
 - New diagnostic sensor "Alerts": the warnings and faults the inverter itself reports (grid over voltage, backup overload, data logger lost and so on), "No alerts" when there are none, with the raw codes as attributes. Nothing extra is read for it.
 - New diagnostic sensor "BMS status code".
-- The pause before the cloud upload is 15 seconds shorter: a reading takes about 6 seconds, not 30.
 
 ## 2.1.0 (30 December 2026)
 

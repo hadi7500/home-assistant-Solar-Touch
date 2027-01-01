@@ -2,7 +2,7 @@
 
 _CLOUD_CYCLE_SECONDS = 300
 _QUIET_WINDOW_SECONDS = 45
-_CAPTURE_BUDGET_SECONDS = 15  # A reading takes about 6 seconds; the longest of 2,200 took 11.
+_CAPTURE_BUDGET_SECONDS = 30
 CHANGE_BUDGET_SECONDS = 10  # Changing one setting takes about 5 seconds.
 
 

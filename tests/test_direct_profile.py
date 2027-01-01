@@ -82,7 +82,6 @@ class DirectProfileTests(unittest.TestCase):
     def test_cloud_quiet_window_delays_boundary_captures(self):
         self.assertEqual(ha_helpers.seconds_until_safe_window(10), 36)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100), 0)
-        self.assertEqual(ha_helpers.seconds_until_safe_window(239), 0)
         self.assertEqual(ha_helpers.seconds_until_safe_window(240), 106)
         self.assertEqual(ha_helpers.seconds_until_safe_window(5, quiet=10), 6)
         self.assertEqual(ha_helpers.seconds_until_safe_window(100, quiet=10), 0)
